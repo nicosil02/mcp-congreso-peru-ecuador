@@ -1,0 +1,30 @@
+name: datos
+on:
+  schedule:
+    - cron: "41 1,7,13,19 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: datos
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bajar las bases de origen
+        env:
+          FUENTE: ${{ secrets.FUENTE_DATOS }}
+        run: |
+          mkdir origen
+          for f in proyectos.base proyectos.transcripciones proyectos_ec; do
+            curl -sSfL --retry 3 -o "origen/$f.db.gz" "$FUENTE/$f.db.gz"
+          done
+          gunzip origen/*.gz
+      - run: python scripts/exportar.py origen congreso.db.gz
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view datos >/dev/null 2>&1 || gh release create datos --title "Data" --notes "Public legislative data used by the server. Updated automatically every six hours." --latest=false
+          gh release upload datos congreso.db.gz --clobber
